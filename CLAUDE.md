@@ -21,6 +21,6 @@ Generated memory stays local and ignored by Git.
 
 ## Packet workstreams
 
-Packet authoring is split across disjoint workstreams with one integrator and
-one cold reviewer; the main session runs the seal. See
-`docs/PACKET-WORKSTREAM-PROTOCOL.md`.
+Before editing a packet, read `docs/PACKET-WORKSTREAM-PROTOCOL.md`.
+Solo edits follow the approved scope. For parallel work, assign one writer
+per file until handoff.

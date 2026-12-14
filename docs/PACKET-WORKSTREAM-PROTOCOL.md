@@ -1,14 +1,25 @@
 # Packet workstream protocol
 
-Applies to every certification packet authored under `.memhub/prep/` in this
-repository. It exists because one agent holding a whole packet compacts, drifts,
-and dies at the session socket boundary; a packet is larger than one context.
+Applies to every certification packet under `.memhub/prep/`.
 
 Owner: Kninetimmy. Change this file only by pull request.
 
+## Who can edit
+
+- **Solo:** With no other writer assigned, one editor may change any authoring
+  file in the approved task. Earlier file assignments are history. Record one
+  checkpoint for the change, even when it spans several workstreams.
+- **Parallel:** Before editing, record disjoint assignments in `INTERFACES.md`.
+  Give each file and producer one writer. Ask that writer for changes until
+  they hand off or finish the assignment. A pause is not a handoff.
+
+These rules govern editing only. Both modes require the same approvals,
+freezes, one integrator, one publisher per canonical output, a main-session
+seal and independent review.
+
 ## Roles and model pins
 
-| Role | Model (current pin) | Owns |
+| Role | Model (current pin) | Responsibility |
 |---|---|---|
 | WS-A core and interface | `openai/gpt-6.1-sol#xhigh` | `INTERFACES.md`, recorder and runtime core |
 | WS-B scope and gating | `openai/gpt-6.1-sol#xhigh` | boundary derivation, packet gating hooks |
@@ -26,15 +37,15 @@ agents do not substitute models.
 
 1. API and proof-model freeze: WS-A, with input from WS-B and the supervisor
    owner, before any authoring.
-2. Parallel authoring: WS-B through WS-E. Targeted results are checkpoints, not
-   credit for the final frozen generation.
-3. Integration and preflight: one integrator reconciles every owner's changes,
+2. Author solo or in parallel. Targeted results are checkpoints, not credit
+   for the final frozen generation.
+3. Integration and preflight: one integrator reconciles all changes,
    producers, authoritative inputs, provenance and source membership.
 4. Source and input freeze: the integrator records one complete generation
    manifest and stops every input writer.
 5. Frozen proof cohort: assigned execution leaders run disjoint obligations on
    the integrator's schedule, with private outputs.
-6. Publication and verification: canonical owners publish whole documents on
+6. Publication and verification: assigned publishers release whole documents on
    one coordinated schedule. The integrator checks coverage and gate results
    against the frozen generation.
 7. Seal: main session, after green integration.
@@ -52,8 +63,7 @@ starts, with input from WS-B and the supervisor owner. It contains:
   shared terminal handler, supervisor decode);
 - the call-site binding, observation, outcome and artifact schemas, including
   the evidence and outcome record keys;
-- the file-ownership table for this packet: one owner per source path, per
-  producer and per canonical output;
+- the publisher for each canonical output and any parallel assignments;
 - runtime roots, the test/runtime boundary and the coverage-key rules;
 - the analyzer rules the proof depends on, required annotations, conservative
   fallback behavior and known unsupported forms;
@@ -68,16 +78,14 @@ that any pending implementation passes.
 
 No other workstream starts until the interface owner reports it frozen. A later
 shared change goes to WS-A, which records it as a versioned amendment in
-`INTERFACES.md`. The affected owner implements it, dependent workstreams
+`INTERFACES.md`. The assigned editor implements it, dependent workstreams
 acknowledge it, and the integrator reconciles it before the source freeze.
 
 A freeze records approvals that already exist. It grants no new process,
 import, device or certification policy.
 
-## Workstream rules
+## Rules for assigned workstreams
 
-- One owner per file. Never edit a file owned by another workstream; send a
-  request instead.
 - Do not run the full seal flow. Targeted tests and assigned frozen-cohort
   obligations only, with private outputs.
 - Do not write `seal.json`, `STATUS.md` or the final manifest.
@@ -89,8 +97,9 @@ import, device or certification policy.
 
 ## Checkpoints and handoff
 
-Each workstream writes `workstreams/WS-X.md` at the end of every milestone and
-before stopping or handing off:
+At each milestone and before stopping or handing off, update the current
+checkpoint. Use `STATUS.md` for solo work by the main session and
+`workstreams/WS-X.md` for each assigned workstream. Record:
 
 - Status: in progress / blocked / done
 - Files changed
@@ -142,20 +151,19 @@ The second freeze pins the finished bytes before the final proof cohort.
 
 Before the freeze:
 
-- The integrator has a current handoff from every owner.
+- The integrator has a current checkpoint for all changes.
 - Every known change to source or pinned-input bytes that a later proof or seal
   step needs is finished. This includes supervisor instrumentation, process
   containment, producer and fixture repairs, annotations, catalog and anchor
   repairs, provenance constants and source-membership declarations. Only
   designated outputs, such as the final manifest and seal records, may wait.
-- Each of those edits is made by the file's owner, on request. The integrator
-  coordinates and verifies; it does not edit files it does not own.
+- All parallel editing assignments have ended or been handed off.
 - Provenance constants are re-pinned last. A source digest can only be
   re-pinned once the sources it covers have stopped changing: freeze those
   sources, then write the constant, then start the cohort.
 - Representative proof controls pass with the final producer, exporter and
   verifier. Compile or import success is not enough.
-- Owners derive and publish whole binding, admission and scope inputs in
+- Publishers derive and publish whole binding, admission and scope inputs in
   dependency order, with unique keys and zero drift.
 
 At the freeze, the integrator:
@@ -208,7 +216,7 @@ twice where the schema allows a reference. A new reference form needs a WS-A
 amendment, contained-path and digest checks and complete raw revalidation.
 Compression and references never count as attestation.
 
-Only the assigned canonical owner publishes each whole document. The integrator
+Only the assigned publisher releases each whole document. The integrator
 schedules publication after execution closes and the integrity receipts match.
 Shards do not publish.
 
@@ -223,8 +231,8 @@ interface drift and runs the targeted suites. It may return a question to a
 workstream session; it does not re-derive that workstream's code. Execution
 leaders return shard receipts to it, not separate freezes.
 
-Coordination is not edit permission. Every file keeps its owner, and the
-integrator sends requests like any other role.
+Coordination grants no extra edit permission. The integrator follows the
+same solo and parallel rules as every other editor.
 
 The integrator produces:
 
@@ -256,8 +264,7 @@ not edit, seal, or accept a major as closed.
 
 ## Anti-patterns
 
-- One agent authoring the whole packet.
-- Two agents editing the same file.
+- Two active writers for the same file.
 - A workstream running the seal.
 - An author reviewing its own packet.
 - A handoff that says "done" without the command and its output.
