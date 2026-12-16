@@ -132,3 +132,99 @@ CLI's tested set. `qn90b uep status` and `qn90b uep disable` still require
 2026 build before anything is staged. Reproducing this experiment
 requires a new explicitly approved packet like the one recorded here, not
 the public CLI commands.
+
+## 1722 build kernel root and persistence (2026-12-16)
+
+On 2026-12-16 the 1722 firmware build on the same model,
+`QN55QN90BAFXZA` running `T-PTMAKUC-REL-202611061542` (Tizen 6.5.0,
+Linux 5.4.77, .NET 3.1.3), was verified with kernel root from a
+development-signed Tizen probe app and with a root service that
+re-established itself after a clean reboot. The verified app build was
+`ProbeApp-068-signed.tpk` (manifest 0.2.66).
+
+This is a separate research result from the 2026 archive-root/UEP work above.
+The 1722 build did not have the archive-root/SDB package-name route available,
+and this work adds no public CLI support. It is source-only and tied to fixed
+kernel addresses on this exact build; do not infer results for other builds or
+firmware versions. The sanitized standalone chain is in
+[RootExploitRop.cs](../../payloads/qn90b/qn90b-1722/RootExploitRop.cs), with
+build and run recipes in the
+[payload README](../../payloads/qn90b/qn90b-1722/README.md).
+
+### Verified root result
+
+The development-signed probe app reached `uid=0` and `euid=0` with
+`CapPrm`/`CapEff` `0000003fffffffff`. It opened `/etc/shadow`
+(`OPEN_OK`; contents are not recorded here), recorded all seven ROP markers
+`0xcafe0001`..`0xcafe0007`, and the trigger `ioctl` returned `rc=0`,
+`err=0`.
+
+### Methodology
+
+The chain uses the `/dev/lwipc` stack/ROP pivot with `msg_msg`/`kmalloc-64`
+heap grooming: a 1000-message flush queue, a 320-message mod-32 timing
+calibration, and `msg2` plus 10 dummy messages in the FIFO receive. The ROP
+payload has seven checkpoints/delays and performs a real `pt_regs` restore.
+
+The credential patch is allocation-free and in-place. It calls
+`get_task_cred` (`0xc004e8c0`) and `mmiocpy` (`0xc06a9440`), writing
+eight identity fields (uid/gid/euid/egid/suid/sgid/fsuid/fsgid = 0) and the
+capability permitted/effective/bset words (`0xffffffff`/`0x3f`) into
+`cred+0x04..0x4f`. It does not use `prepare_kernel_cred` or
+`commit_creds`.
+
+Earlier real `prepare_kernel_cred`/`commit_creds` attempts stalled or
+hung. Those earlier hangs were correlated with the watcher's `msync`/`fsync`
+path, which could block while CPU0 interrupts were disabled. Removing sync
+from the watcher and sending telemetry first let the chain return cleanly
+(0.2.63 root proof). The exact cause beyond this observed watcher-sync
+correlation was not established.
+
+The working persistence setup was built in stages: 0.2.63 proved the returning
+kernel root chain, 0.2.64 added the token-gated root service and boot guard,
+and 0.2.66 added the vconf persistence keys; manifest 0.2.66 is the verified
+persistence build.
+
+### Persistence trial, result and rollback
+
+Manifest `on-boot="true"` was not honored for this developer-signed
+ui-app: the package database stored `app_onboot=false` and
+`component_type=uiapp`. A ghservice-style profile experiment
+(`tv/dotnet-inhouse`) also failed and could not launch.
+
+The working persistence uses the vconf fallback through the root service. In
+the trial, the root service saved the pre-change vconf keys to a baseline in
+app data and set:
+
+- `db/appfw/is_root_cold_boot=1` as an int32 value
+- `db/appfw/home_appid=org.tvroot1722.probe3` as a string value; this
+  replaced the original `com.samsung.tv.csfs`
+
+After a clean reboot the app auto-started as the cold-boot root app and
+re-established the root service without a host launch. The result recorded a
+new `boot_id`, `state=success`, and `uid=0` with full capabilities.
+
+The tradeoff is that `home_appid` originally pointed at
+`com.samsung.tv.csfs`, so this replaces the TV's root/home app with ProbeApp.
+Rollback is the root service's `vconfrestore` from the saved baseline, or
+restoring the original vconf keys and uninstalling the app. No rootfs, systemd
+or bootloader edits were made.
+
+### Bootstrap safety and limits
+
+Before starting the chain, a firmware guard checks that `/proc/version`
+contains `5.4.77`. A persisted boot guard tracks `boot_id`, `pending`,
+`success` and `halted` so a failed or hung attempt cannot cause a boot loop:
+the next boot halts instead, with recovery through port `45734`
+(`bootreset`/`boottrigger`). The token-gated root service on port `45736`
+runs on the same root thread and exposes `ping`, `status`, `rootproof`,
+`sysread`, `writefile`, `chmod`, `vconflist`, `vconfbaseline`,
+`vconfset`, `vconfrestore` and `reboot`. Its token is supplied out of band
+and is not recorded in this repository.
+
+Limits: the result is for the exact model/build above. The fixed kernel
+addresses and heap-grooming behavior are build-specific, the source-only
+payload is not public CLI support and is not an archive-root/SDB route, and
+persistence replaces the TV home app as described above. Repeated power
+cycles, standby behavior, and behavior after a halted boot beyond the
+documented recovery control path remain unverified.
