@@ -228,3 +228,33 @@ payload is not public CLI support and is not an archive-root/SDB route, and
 persistence replaces the TV home app as described above. Repeated power
 cycles, standby behavior, and behavior after a halted boot beyond the
 documented recovery control path remain unverified.
+
+### Novelty and public prior art
+
+A public source search on 2026-12-16 found no earlier report or code for a
+QN90B on firmware `T-PTMAKUC-REL-202611061542` (1722) reaching root through
+`/dev/lwipc`, or for this heap-groom/ROP plus in-place
+`get_task_cred`/`mmiocpy` credential patch on a Samsung TV. The public QN90B
+material found instead covers older firmware through the SDB package-name
+foothold and the world-writable `/dev/sdp_pqe_fdet` mmap physical-memory
+route (chris-ritsen/samsung-tv-root). Vetro's firmware-update page and its
+linked issue report a QN90B on 1722.1 as root unavailable with existing tools.
+The [QNX1D Tizen 9 toolkit](QNX1D_TIZEN9_TOOLKIT_REVIEW.md) roots a different
+2024 set through Chromium 120 plus the V4L2 `/dev/video*` physmap, not
+`/dev/lwipc`.
+
+So, as far as public sources show, this appears to be the first public root of
+this exact build and the first public `/dev/lwipc` root route on a Samsung TV.
+That is a statement about public disclosure searched on that date, not proof
+that private or unpublished work does not exist. The primitives themselves are
+not new: `msg_msg`/`kmalloc-64` heap grooming, kernel ROP and in-place cred
+patching are standard public Linux kernel exploitation techniques; the
+build-specific chain and the `lwipc` route are the new part here.
+
+Sources checked:
+
+- [chris-ritsen/samsung-tv-root QN90B reproduction](https://github.com/chris-ritsen/samsung-tv-root/blob/master/docs/research-notes/QN90B_REPRODUCTION.md)
+- [Vetro: Will a Samsung TV firmware update remove root?](https://andrearicci93.github.io/vetro/updates/firmware-update-remove-root)
+- [commit-regrets/samsung_tizen_tv_root](https://github.com/commit-regrets/samsung_tizen_tv_root)
+- GitHub code search for `lwipc`, `Qn90b1722Rop`, `org.tvroot1722`,
+  `is_root_cold_boot` and `mmiocpy get_task_cred`

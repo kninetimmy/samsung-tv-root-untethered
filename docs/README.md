@@ -29,3 +29,6 @@ firmware.
 - [External Q70T / NIKEM research](research-notes/Q70T_EXTERNAL_RESEARCH.md):
   attributed summaries of older-device capabilities, firmware layout, TEE/UEP,
   debloat durability and Home routing; external results, not new CLI support.
+- [External QNX1D / Tizen 9 toolkit review](research-notes/QNX1D_TIZEN9_TOOLKIT_REVIEW.md):
+  attributed summary of the commit-regrets root toolkit; transferable update and
+  TV Plus keys, debloat patterns, and why its root chain does not apply here.
