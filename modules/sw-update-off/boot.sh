@@ -30,6 +30,29 @@ for u in swu-auto-upgrade.service \
     systemctl stop "$u" >/dev/null 2>&1
     systemctl reset-failed "$u" >/dev/null 2>&1
 done
+
+# Buxton switches: masking the daemons is not enough, because the store and
+# built-in (preload) app updaters have their own settings. Only write keys
+# that exist in the system layer: QN90B Tizen 6.5 has autoupdate and
+# db/apps/auto_update but no server_upgrade; Tizen 9 QNX1D has all three.
+if command -v buxton2ctl >/dev/null 2>&1; then
+    BKEYS=$(buxton2ctl -d list-keys system 2>/dev/null)
+    set_buxton_int() {
+        if printf '%s\n' "$BKEYS" | grep -qx "$1"; then
+            buxton2ctl set-int32 system "$1" "$2" >/dev/null 2>&1
+            buxton2ctl set-int32 user "$1" "$2" >/dev/null 2>&1
+        fi
+    }
+    set_buxton_bool() {
+        if printf '%s\n' "$BKEYS" | grep -qx "$1"; then
+            buxton2ctl set-bool system "$1" "$2" >/dev/null 2>&1
+            buxton2ctl set-bool user "$1" "$2" >/dev/null 2>&1
+        fi
+    }
+    set_buxton_int db/menu/support/softwareupdate/autoupdate 0
+    set_buxton_bool db/apps/auto_update 0
+    set_buxton_bool db/built-in-app-upgrader/server_upgrade 0
+fi
 for u in swu-auto-upgrade fw-update-service was-background-update; do
     printf '%s -> %s\n' "$u" "$(systemctl is-active "$u.service" 2>&1 | head -1)"
 done
