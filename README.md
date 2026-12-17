@@ -12,14 +12,34 @@ Root normally disappears when the TV restarts. What this fork adds is a boot
 manager that re-establishes root on its own at every startup, on the TVs where
 that is verified. Two of the project's own TVs currently run this way.
 
+## Start here
+
+- **What works today:** [Known-working TVs](#known-working-tvs) lists each exact
+  TV and firmware, with links to the section that holds its evidence.
+- **Per-TV details:** the [U8000 note](docs/research-notes/U8000_REPRODUCTION.md),
+  the [QN90B section](#qn90b-verified-boot-root-remote-restart-and-the-uep-gate)
+  (including the [1722 build result](#1722-build-verified-kernel-root-and-persisted-root-service-2026-12-16))
+  and the inherited [Q60B results](#inherited-q60b-results).
+- **Using the tools:** [run from source](#run-from-source),
+  [install a release](#install-a-release),
+  [enable Developer Mode](#enable-developer-mode),
+  [one root session](#one-root-session),
+  [archive-root](#archive-root-route) and the [controller](#continuous-controller).
+- **Notes and sources:** the [documentation index](docs/README.md) separates
+  practical guides from research notes. External owner research is summarized
+  for [Q70T / NIKEM](#external-q70t--nikem-research) and
+  [QNX1D / Tizen 9](#external-qnx1d--tizen-9-toolkit-review).
+- **Historical material:** the [Upstream README](#upstream-readme) below is kept
+  for reference.
+
 ## Known-working TVs
 
-What each TV has actually done, as of 2026-12-16:
+What each TV has actually done, as of 2026-12-17:
 
 | TV (exact model) | Firmware | What works on it |
 | --- | --- | --- |
 | Samsung `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202602250225` (Tizen 6.5, 2026 build) | Root from a computer on demand; root re-established automatically at boot; network-initiated restart comes back rooted; authenticated bridge after the boot manager closes; unsigned native code allowed for the rest of a boot (verified once under close supervision, gate restored after) |
-| Samsung `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202611061542` (1722 firmware; Tizen 6.5, Linux 5.4.77) | Verified kernel root from a development-signed Tizen probe app, with a persisted token-gated root service after a clean reboot via the vconf `home_appid` fallback; this replaces the TV home/root app with ProbeApp. Research/source-only; no public CLI support |
+| Samsung `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202611061542` (1722 firmware; Tizen 6.5, Linux 5.4.77) | Verified kernel root from a development-signed Tizen probe app, with a persisted token-gated root service re-established across repeated clean reboots via the vconf `home_appid` fallback; this replaces the TV home/root app with ProbeApp. Research/source-only; no public CLI support ([note](docs/research-notes/QN90B_REPRODUCTION.md#1722-build-kernel-root-and-persistence-2026-12-16), [payload](payloads/qn90b/qn90b-1722/)) |
 | Samsung `UN50U8000FFXZA` (U8000) | `T-X22UDFAKUC-0090-REL-202607141244` (Tizen 9) | Root on demand; root re-established automatically at boot, verified across a full reboot; authenticated bridge access |
 | Samsung `QN55QN90BAFXZA` (QN90B), older firmware | `T-PTMAKUC-1602.3` | Root on demand, including the dedicated memory route, and the UEP status/disable commands |
 | Samsung `QN75QN90FAFXZA` (QN90F) | `T-RSMFAKUC-0090-1203.0` | Root on demand, including the dedicated display-memory route; UEP status and volatile disable; input switching, local-dimming, screenshots, on-screen text and volume controls |
@@ -28,11 +48,6 @@ What each TV has actually done, as of 2026-12-16:
 HDMI gaming, cold-boot and standby reliability, privacy/debloat modules and
 rollback are the main things still unverified; each TV's section below says
 exactly which. Nothing here is a one-command installer for every Samsung TV.
-
-The tools themselves live in the section below the headline results:
-[run from source](#run-from-source), [install](#enable-developer-mode),
-[root session](#one-root-session), [archive route](#archive-root-route),
-[controller](#continuous-controller).
 
 ## U8000: verified untethered boot-root — 2026-11-01
 
@@ -68,7 +83,9 @@ model/build above. Build and deployment instructions, including the required
 
 ## QN90B: verified boot-root, remote restart, and the UEP gate
 
-Status updated 2026-11-08.
+This section covers the 2026-02 build (`T-PTMAKUC-REL-202602250225`); the
+separate [1722 build result](#1722-build-verified-kernel-root-and-persisted-root-service-2026-12-16)
+follows below. Status updated 2026-12-16.
 
 | Item | Verified device |
 | --- | --- |
@@ -129,26 +146,40 @@ backup and manager details are in [boot-agent/](boot-agent/README.md).
 
 The 1722 firmware build `T-PTMAKUC-REL-202611061542` on
 `QN55QN90BAFXZA` has verified kernel root and a root service that
-re-establishes itself after a clean reboot. Verified 2026-12-16 on Tizen 6.5.0,
-Linux 5.4.77, .NET 3.1.3.
+re-establishes itself after clean reboots. Cold-boot auto-root was verified
+across eight consecutive clean reboots on 2026-12-17; the result was first
+verified on 2026-12-16 on Tizen 6.5.0, Linux 5.4.77, .NET 3.1.3.
 
 - The development-signed probe app (`ProbeApp-068-signed.tpk`, manifest
   0.2.66) reached `uid=0` and `euid=0`, `CapPrm`/`CapEff`
   `0000003fffffffff`, opened `/etc/shadow` (`OPEN_OK`), recorded all seven
   ROP markers `0xcafe0001`..`0xcafe0007`, and returned
-  `ioctl rc=0 err=0`.
+  `ioctl rc=0 err=0`. The final cold-boot build is
+  `ProbeApp-072-signed.tpk` (manifest 0.2.70).
 - The chain uses a `/dev/lwipc` stack/ROP pivot, `msg_msg`/`kmalloc-64`
   heap grooming, and an allocation-free in-place credential patch. Source is
   in [RootExploitRop.cs](payloads/qn90b/qn90b-1722/RootExploitRop.cs).
+- A public search on 2026-12-16 found no earlier public QN90B 1722
+  `/dev/lwipc` root; earlier public QN90B work uses `/dev/sdp_pqe_fdet` on
+  older builds. See the [reproduction note's prior-art section](docs/research-notes/QN90B_REPRODUCTION.md#novelty-and-public-prior-art).
 - Persistence uses the vconf fallback: the root service sets
   `db/appfw/is_root_cold_boot=1` (int32) and
   `db/appfw/home_appid=org.tvroot1722.probe3` (string) after saving a
-  baseline. After a clean reboot the app auto-started as the cold-boot root
+  baseline. After clean reboots the app auto-started as the cold-boot root
   app and re-established its token-gated root service on port `45736`
   without a host launch. This replaces the TV's home/root app with ProbeApp
   (`home_appid` was originally `com.samsung.tv.csfs`). Rollback is
   `vconfrestore` from the saved baseline, or restoring the original vconf
   keys and uninstalling the app.
+- A cold-boot race was fixed in builds 0.2.68-0.2.70: the bootstrap thread
+  now starts only after UI setup finishes, waits until `/proc/uptime` is at
+  least 25 s, and retries a non-root return up to three times within the boot.
+  The root service also added `sync` and a restricted `delpath` command;
+  call `sync` before `reboot` when filesystem changes must persist. Across
+  eight consecutive clean reboots (four on 0.2.68, three on 0.2.69, one on
+  0.2.70), each boot recorded a new `boot_id`, `bootstatus state=success`,
+  `uid=0` with full capabilities, and `shadow=OPEN_OK` about 29-30 s after
+  the reboot command.
 - This is a research/source-only result for the exact build, including fixed
   kernel addresses; it adds no public CLI support and is not the
   archive-root/SDB package-name route, which was not available on 1722. The
@@ -211,6 +242,31 @@ This is documentation-only consolidation. No upstream scripts, kernel offsets,
 raw-rootfs persistence patches or launcher are imported, and no new supported
 TV profile or CLI root route is added. Existing SWU/TEEC work is linked rather
 than duplicated; see the summary for the original authors and evidence limits.
+
+## External QNX1D / Tizen 9 toolkit review
+
+This fork also reviewed
+**[commit-regrets/samsung_tizen_tv_root](https://github.com/commit-regrets/samsung_tizen_tv_root)**
+in an [attributed research summary](docs/research-notes/QNX1D_TIZEN9_TOOLKIT_REVIEW.md)
+(pinned at commit `5cef1603`). Its root chain (a Chromium 120 WasmGC browser
+bug plus the `/dev/video40` V4L2 physical-memory mmap) targets a 2024 QNX1D on
+Tizen 9 and does not apply to our QN90B, QN90F or U8000. No upstream root code,
+scripts, payloads or debloat lists were imported.
+
+Transferable findings:
+
+- `modules/sw-update-off` now writes the existing Buxton update switches:
+  `db/menu/support/softwareupdate/autoupdate` and `db/apps/auto_update` to 0,
+  and writes `db/built-in-app-upgrader/server_upgrade` only where the key
+  exists. On our QN90B 1722 the first two keys exist in
+  `/opt/var/lib/buxton2/system.db`; `server_upgrade` does not. The module is in
+  source and is not installed on our TVs.
+- The note documents Tizen 9's TV Plus autostart pair and the preload-update
+  debloat reset (an update can re-enable disabled app rows and remove vendor
+  sentinel files). On our QN90B 1722 the `db/menu/autorun_tv_plus` bool is absent
+  (only `..._state` exists), so no TV Plus key was changed.
+- The note records the upstream dead-end log, SMACK-label persistence caveat
+  and kernel-dump/symbol-recovery notes for reference.
 
 ## Inherited Q60B results
 
@@ -308,7 +364,7 @@ preserve upstream's reports and evidence labels.
 | --- | --- | --- | --- | --- |
 | Fork-tested | `UN50U8000FFXZA` (U8000) | `T-X22UDFAKUC-0090-REL-202607141244`; numeric version not recorded | Archive-launcher route; automatic boot-root and authenticated bridge | [U8000 observations](docs/research-notes/U8000_REPRODUCTION.md); Tizen 9, ARMv7, .NET 6.0.9; one full reboot verified |
 | Fork-tested | `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202602250225`; numeric version not recorded | Archive-launcher route; remote reboot and automatic boot-root verified; volatile UEP gate change verified once through an approved one-use packet | [Current QN90B status](#qn90b-verified-boot-root-remote-restart-and-the-uep-gate); authenticated headless access survives manager auto-close; UEP experiment adds no public CLI support; native gaming checks pending |
-| Fork-tested (research) | `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202611061542` (1722 firmware); numeric version not recorded | Kernel root through the `/dev/lwipc` development-signed probe app; persisted token-gated root service after one clean reboot via the vconf `home_appid` fallback (replaces the TV home/root app); not the SDB package-name route | [1722 QN90B research note](docs/research-notes/QN90B_REPRODUCTION.md#1722-build-kernel-root-and-persistence-2026-12-16); 2026-12-16; source-only, no public CLI support, exact-build fixed addresses, not a boot guarantee |
+| Fork-tested (research) | `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-REL-202611061542` (1722 firmware); numeric version not recorded | Kernel root through the `/dev/lwipc` development-signed probe app; persisted token-gated root service across repeated clean reboots via the vconf `home_appid` fallback (replaces the TV home/root app); not the SDB package-name route | [1722 QN90B research note](docs/research-notes/QN90B_REPRODUCTION.md#1722-build-kernel-root-and-persistence-2026-12-16); 2026-12-16/17; source-only, no public CLI support, exact-build fixed addresses, not a generic boot guarantee |
 | Owner-tested | `QN55QN90BAFXZA` (QN90B) | `T-PTMAKUC-1602.3` | FDET physical-memory route; archive-launcher route also tested | [QN90B reproduction](docs/research-notes/QN90B_REPRODUCTION.md) |
 | Owner-tested | `QN75QN90FAFXZA` (QN90F) | `T-RSMFAKUC-0090-1203.0` | Mali-G510 `CVE-2025-0072` route; archive-launcher route also tested | [QN90F reproduction](docs/research-notes/QN90F_REPRODUCTION.md) |
 | Reported, public release | `QA55QN90FAUXEG` (QN90F) | `T-RSMFUABC-0090-1301.0` | Mali route; authenticated root, full capability mask and volatile UEP disable | [Independent v0.0.3 validation](docs/research-notes/QN90F_REPRODUCTION.md#tested-targets); the TV UI misspelled the family `RSMFUBAC` |
@@ -360,6 +416,8 @@ labels reflect its own platform checks, not all community reports in this table.
 - A source-only QN90B 1722 kernel root research payload
   ([RootExploitRop.cs](payloads/qn90b/qn90b-1722/RootExploitRop.cs));
   exact build only, not a public CLI route.
+- Reviewed external research summaries (Q70T/NIKEM and QNX1D/Tizen 9) and
+  guarded update switches in the optional modules.
 - A QN90F Mali-G510 r48p0 exploit based on `CVE-2025-0072`.
 - A model-independent SDK archive-launcher root route in the source tree,
   live-tested on my QN90B and QN90F.
