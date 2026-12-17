@@ -139,8 +139,9 @@ On 2026-12-16 the 1722 firmware build on the same model,
 `QN55QN90BAFXZA` running `T-PTMAKUC-REL-202611061542` (Tizen 6.5.0,
 Linux 5.4.77, .NET 3.1.3), was verified with kernel root from a
 development-signed Tizen probe app and with a root service that
-re-established itself after a clean reboot. The verified app build was
-`ProbeApp-068-signed.tpk` (manifest 0.2.66).
+re-established itself after clean reboots. The verified root/persistence build
+was `ProbeApp-068-signed.tpk` (manifest 0.2.66); the final cold-boot build
+was `ProbeApp-072-signed.tpk` (manifest 0.2.70).
 
 This is a separate research result from the 2026 archive-root/UEP work above.
 The 1722 build did not have the archive-root/SDB package-name route available,
@@ -200,9 +201,39 @@ app data and set:
 - `db/appfw/home_appid=org.tvroot1722.probe3` as a string value; this
   replaced the original `com.samsung.tv.csfs`
 
-After a clean reboot the app auto-started as the cold-boot root app and
+After clean reboots the app auto-started as the cold-boot root app and
 re-established the root service without a host launch. The result recorded a
 new `boot_id`, `state=success`, and `uid=0` with full capabilities.
+
+### Cold-boot auto-root reliability
+
+The first cold boots after the old `com.samsung.tv.ghservice` boot manager was
+disabled exposed a startup race: the bootstrap thread started at the top of
+`OnCreate()` and called the heap-groom/ROP chain after only a 2 s sleep. Two
+attempts hung after `calling RootExploitRopCmd telemetry=false` and the TV
+watchdog rebooted; port 45734 `boottrigger` recovered root on both boots. A
+diagnostic build that logged chain stages showed the timing calibration could
+return `got=False` while `OnCreate()`/UI setup and early boot activity were
+still active; the same chain succeeded when triggered after setup completed.
+
+Builds 0.2.68-0.2.70 fix the sequencing. The bootstrap thread starts only
+after `OnCreate()` finishes its server and UI setup, automatic attempts wait
+until `/proc/uptime` is at least 25 s (plus 1 s), and a non-root return is
+retried up to three times within the boot before the boot guard records
+`halted`. Build 0.2.70 also adds root-service `delpath` (restricted to
+`/home/owner/share/tmp/sdk_tools/`) and `sync` commands; because the direct
+`reboot` command does not sync filesystem metadata, callers must issue
+`sync` before reboot when writes or deletions must persist.
+
+Cold-boot verification: eight consecutive clean software reboots
+auto-started the app and re-established root without a host launch (four on
+0.2.68, three on 0.2.69, and the final one on 0.2.70). Each produced a new
+`boot_id`, `bootstatus state=success`, `ROOTPONG uid=0 euid=0
+caps=0000003fffffffff`, `shadow=OPEN_OK`, and the token-gated root service
+on port 45736 became ready about 29-30 s after the reboot command. The 0.2.70
+boot also confirmed that the deleted `samtv_push_test*.txt`,
+`samtv_testdir`, `profctl_probe.log` and `samtv_stage_test.sh` diagnostic
+files stayed absent after `sync` and reboot.
 
 The tradeoff is that `home_appid` originally pointed at
 `com.samsung.tv.csfs`, so this replaces the TV's root/home app with ProbeApp.
@@ -215,19 +246,24 @@ or bootloader edits were made.
 Before starting the chain, a firmware guard checks that `/proc/version`
 contains `5.4.77`. A persisted boot guard tracks `boot_id`, `pending`,
 `success` and `halted` so a failed or hung attempt cannot cause a boot loop:
-the next boot halts instead, with recovery through port `45734`
-(`bootreset`/`boottrigger`). The token-gated root service on port `45736`
-runs on the same root thread and exposes `ping`, `status`, `rootproof`,
-`sysread`, `writefile`, `chmod`, `vconflist`, `vconfbaseline`,
-`vconfset`, `vconfrestore` and `reboot`. Its token is supplied out of band
-and is not recorded in this repository.
+if a previous boot stayed `pending`, the next boot halts instead, with
+recovery through port `45734` (`bootreset`/`boottrigger`). Automatic
+re-arming after a halted boot is deliberately not enabled; the control port
+is the recovery path, as verified on the two earlier hung boots. The
+token-gated root service on port `45736` runs on the same root thread and
+exposes `ping`, `status`, `rootproof`, `sysread`, `writefile`, `chmod`,
+`delpath`, `sync`, `vconflist`, `vconfbaseline`, `vconfset`,
+`vconfrestore` and `reboot`. Its token is supplied out of band and is not
+recorded in this repository.
 
 Limits: the result is for the exact model/build above. The fixed kernel
 addresses and heap-grooming behavior are build-specific, the source-only
 payload is not public CLI support and is not an archive-root/SDB route, and
-persistence replaces the TV home app as described above. Repeated power
-cycles, standby behavior, and behavior after a halted boot beyond the
-documented recovery control path remain unverified.
+persistence replaces the TV home app as described above. Repeated software
+reboots are verified (eight consecutive clean boots), but hardware power
+cycles, standby/wake, remote/HDMI input switching, daily TV UI behavior with
+ProbeApp replacing the home app, and behavior after a halted boot beyond the
+documented host recovery control path remain unverified.
 
 ### Novelty and public prior art
 
