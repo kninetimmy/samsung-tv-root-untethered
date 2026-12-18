@@ -14,6 +14,12 @@ their bundled documentation or the [v0.0.8 README](https://github.com/chris-rits
 - [Remote input](user/REMOTE_POLICY.md): opt-in observation, suppression, and
   remapping.
 
+## Plans and checklists
+
+- [TV Control Center adoption plan](TV-CONTROL-CENTER-ADOPTION.md): read-only
+  target checks for the AVOC `new_home` flag and notification D-Bus path, the
+  package-row re-disable guard design, and the `home_appid` conflict gate.
+
 ## Research notes
 
 These files preserve implementation, exploit reproduction, and reverse-
