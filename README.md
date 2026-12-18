@@ -268,6 +268,32 @@ Transferable findings:
 - The note records the upstream dead-end log, SMACK-label persistence caveat
   and kernel-dump/symbol-recovery notes for reference.
 
+## External Tizen TV Control Center review
+
+This fork also reviewed
+**[woo-jobradovic/tizen-tv-control-center](https://github.com/woo-jobradovic/tizen-tv-control-center)**
+in an [attributed review](docs/research-notes/TIZEN_TV_CONTROL_CENTER_REVIEW.md)
+(pinned at commit `1563e38`), with a [local reference snapshot](docs/reference/tizen-tv-control-center/UPSTREAM.md)
+of its licensed text and helper scripts. Its target is a 2024 S90D on Tizen 9
+with an existing root shell, and it provides no root exploit. No upstream root
+chain, app-ID or service list, or launcher page was imported.
+
+Transferable leads:
+
+- `avocd` `SetNewHome int32:0` clears the stale `new_home` flag that greys
+  out Picture Clarity and related settings under a custom home screen, after a
+  read-only `CheckAutoMotionPlus` check. This is not yet in samtv.
+- Their native-pop-up recipe posts to `data-provider-master` over D-Bus under
+  the home app's SMACK label, then launches Samsung's notification viewer. A
+  capability lead for the control API, unverified on our models.
+- Their debloat adds package-row disabling (`pkgcmd -D`, with different
+  `--global` rules from a root shell and a systemd unit) and a periodic
+  re-disable guard after app updates, a gap in our telemetry modules. Their
+  model-specific lists were not copied.
+- The home-app approach also uses `vconf home_appid`, which conflicts with
+  our QN90B 1722 ProbeApp cold-boot root persistence until reconciled. Their
+  setup also does not solve HDMI input switching, gamepads or quick settings.
+
 ## Inherited Q60B results
 
 The screenshot and milestones below describe the inherited fork's Q60B work;
@@ -416,8 +442,8 @@ labels reflect its own platform checks, not all community reports in this table.
 - A source-only QN90B 1722 kernel root research payload
   ([RootExploitRop.cs](payloads/qn90b/qn90b-1722/RootExploitRop.cs));
   exact build only, not a public CLI route.
-- Reviewed external research summaries (Q70T/NIKEM and QNX1D/Tizen 9) and
-  guarded update switches in the optional modules.
+- Reviewed external research summaries (Q70T/NIKEM, QNX1D/Tizen 9 and
+  Tizen TV Control Center) and guarded update switches in the optional modules.
 - A QN90F Mali-G510 r48p0 exploit based on `CVE-2025-0072`.
 - A model-independent SDK archive-launcher root route in the source tree,
   live-tested on my QN90B and QN90F.
@@ -834,34 +860,3 @@ See the [controller](docs/user/CONTROLLER.md) and
 extension details.
 
 ## Firmware keys
-
-Firmware-key extraction is included for both tested models. Its advanced,
-source-oriented procedure is in the
-[SWU AES extraction research note](docs/research-notes/AES_EXTRACTION.md).
-
-## Build from source
-
-Source development requires Python 3.12, `uv`, a .NET 6 SDK, and Clang/LLD with
-ARMv7 support. Install SDK 6.0.428 for the legacy archive payload build and
-OpenSSL for archive-root commands:
-
-```console
-uv sync --all-groups
-make payloads swu-preloads
-make lint test audit
-make release
-```
-
-GitHub Actions tests Linux, macOS, and Windows, builds the TV payloads, packages
-the supported host architectures, and publishes archives for `v*` tags.
-
-## Documentation
-
-Start with the [quick start](QUICKSTART.md). The
-[documentation index](docs/README.md) separates practical end-user guides from
-implementation and reverse-engineering research notes.
-
-This project is released under the [Unlicense](LICENSE).
-Referenced external projects retain their own licenses; the
-[Q70T research summary](docs/research-notes/Q70T_EXTERNAL_RESEARCH.md#provenance-and-scope)
-records its source's MIT license and attribution.

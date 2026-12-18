@@ -32,3 +32,7 @@ firmware.
 - [External QNX1D / Tizen 9 toolkit review](research-notes/QNX1D_TIZEN9_TOOLKIT_REVIEW.md):
   attributed summary of the commit-regrets root toolkit; transferable update and
   TV Plus keys, debloat patterns, and why its root chain does not apply here.
+- [External Tizen TV Control Center review](research-notes/TIZEN_TV_CONTROL_CENTER_REVIEW.md):
+  attributed review of a Tizen 9 S90D home-screen, debloat, notifications,
+  picture-flag and no-root privacy reference; local snapshot and follow-up
+  leads, not new CLI support.
