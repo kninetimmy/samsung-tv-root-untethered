@@ -208,6 +208,7 @@ TVs.
 
 ## Follow-up leads
 
+The offline steps and design are in the [TV Control Center adoption plan](../TV-CONTROL-CENTER-ADOPTION.md).
 The concrete items are recorded in an open memhub task to:
 
 - verify `CheckAutoMotionPlus` and `SetNewHome` on a target TV before wiring

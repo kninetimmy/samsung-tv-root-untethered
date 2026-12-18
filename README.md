@@ -294,6 +294,10 @@ Transferable leads:
   our QN90B 1722 ProbeApp cold-boot root persistence until reconciled. Their
   setup also does not solve HDMI input switching, gamepads or quick settings.
 
+The offline [adoption plan](docs/TV-CONTROL-CENTER-ADOPTION.md) records the
+read-only verification steps for the picture flag and notification path, the
+package-row guard design, and the `home_appid` decision gate.
+
 ## Inherited Q60B results
 
 The screenshot and milestones below describe the inherited fork's Q60B work;
