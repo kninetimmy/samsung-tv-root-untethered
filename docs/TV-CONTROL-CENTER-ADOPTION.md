@@ -1,6 +1,7 @@
 # TV Control Center adoption plan: verification checks and package-disable guard
 
-Status: planning and read-only verification design (2026-12-18). Derived from
+Status: planning and read-only verification design (2026-12-18); QN90B
+read-only probe results added 2026-12-19. Derived from
 the [external Tizen TV Control Center review](research-notes/TIZEN_TV_CONTROL_CENTER_REVIEW.md)
 and the snapshot in [docs/reference/tizen-tv-control-center](reference/tizen-tv-control-center/UPSTREAM.md).
 This document does not authorize any change on a TV. Commands here are
@@ -11,6 +12,60 @@ The upstream identifiers below are from a Tizen 9 S90D. Every model/build
 must confirm its own services, methods, app IDs, SMACK labels, package
 database and result values. Stop at any unexpected result; do not guess an
 alternate interface or retry a write with different arguments.
+
+## QN90B 1722 read-only probe result (2026-12-19)
+
+A supervised read-only session ran on `QN55QN90BAFXZA`, build
+`T-PTMAKUC-REL-202611061542` (Tizen 6.5.0, Linux 5.4.77). No D-Bus calls,
+settings, policy, package or persistent changes were made. Local evidence is
+in `.memhub/evidence/tvcc-qn90b-20261219/read-only-probes.md` (machine-local).
+
+Confirmed:
+
+- The app control port answered `PONG`; the token-gated root service reported
+  `uid=0 euid=0`, caps `0000003fffffffff`, and `/etc/shadow` `OPEN_OK`.
+- The app label is `User::Pkg::org.tvroot1722.probe3`. Its package privileges
+  do not include `http://tizen.org/privilege/notification`.
+- `/usr/share/notification/notification.ini` sets
+  `DefaultViewer=com.samsung.tv.notification-app;`.
+- The package database `/opt/dbspace/.pkgmgr_parser.db` is a readable SQLite
+  database; a snapshot was parsed read-only on the host and the temp copy was
+  deleted. `package_info` records `com.samsung.tv.notification-app` 1.0.10 as
+  system and preloaded, enabled, `package_disable=false`, root
+  `/usr/apps/com.samsung.tv.notification-app`. `package_app_info` records it
+  as `dotnet-inhouse`, `uiapp`, `app_disable=false`. The
+  `package_app_info.app_disable` column exists and all 495 rows are `false`.
+- `/opt/dbspace/.policy.db` has only `PREVENT_LIST` (0 rows) and
+  `DISABLE_LIST` (1 row); no rule names our app label or the notification
+  privilege.
+
+Blocked on this build from the current app/root-service path:
+
+- No shell or CLI tools were present in the visible rootfs: `/bin/sh`,
+  `/usr/bin/bash`, `dbus-send`, `gdbus`, `sqlite3`, `pkgcmd`, `cyad`,
+  `md5sum`, `base64`, `tr`, and `systemctl`.
+- `/var/run/dbus/system_bus_socket` is absent, and `/proc/net/unix` shows no
+  D-Bus socket path. `/usr/share/dbus-1/system.conf` expects that socket path.
+  Therefore A1 (`CheckAutoMotionPlus` / `SetNewHome`) and B1 (service owner,
+  introspection, `add_noti`) were not run and remain unconfirmed. The service
+  file `org.tizen.data_provider_service.service` exists under
+  `/usr/share/dbus-1/system-services/`.
+- `pkgcmd` and `cyad` were not found, so package-disable flags, `--global`
+  behavior, and the privilege policy path remain untested.
+
+Remaining follow-ups:
+
+- **F1 (blocked investigation):** determine whether QN90B 1722 exposes a D-Bus
+  system bus and a usable command-execution path at all. Do not retry A1/B1
+  until an owner-approved route exists; otherwise mark A1/B1 not applicable for
+  this build.
+- **F2 (blocked investigation):** determine whether package-row disable can use
+  a supported package-manager interface on this build without `pkgcmd`/`cyad`,
+  or defer C2/C3. Do not edit the package database directly.
+- **F3 (offline lead):** carry the other review leads in E into separate
+  privacy/performance research tasks; no live change is authorized here.
+- **D is decided:** the owner kept `home_appid=org.tvroot1722.probe3` for
+  ProbeApp root persistence on 2026-12-19.
 
 ## Stage labels and evidence
 
@@ -37,6 +92,10 @@ Clarity and related picture settings when Samsung Home is replaced or
 crashes. The flag is memory-only.
 
 ### A1. Read-only availability and interface check (R)
+
+> **QN90B 1722 result (2026-12-19):** blocked; no D-Bus tools or system bus
+> socket are visible from the current app/root-service path. See the read-only
+> probe result above.
 
 ```sh
 dbus-send --system --print-reply \
@@ -108,6 +167,9 @@ service, method, viewer app and policy must be confirmed on our builds.
 
 ### B1. Read-only D-Bus discovery (R)
 
+> **QN90B 1722 result (2026-12-19):** blocked for the same reason. The service
+> file exists on disk, but ownership and introspection were not tested.
+
 ```sh
 dbus-send --system --print-reply --dest=org.freedesktop.DBus \
   /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>&1 \
@@ -130,6 +192,9 @@ missing, stop; there is no fallback notification path planned here.
 
 ### B2. Read-only viewer and tool check (R)
 
+> **QN90B 1722 result (2026-12-19):** viewer config and package DB rows were
+> confirmed; the listed tools are absent. See the read-only probe result above.
+
 - Read the default notification viewer setting named by upstream:
   `cat /usr/share/notification/notification.ini`.
 - Record the viewer app ID found there (upstream saw
@@ -142,6 +207,9 @@ missing, stop; there is no fallback notification path planned here.
   this is also needed for part C.
 
 ### B3. Read-only label and privilege discovery (R)
+
+> **QN90B 1722 result (2026-12-19):** app label confirmed; its package
+> privileges do not include notification. No policy change was made.
 
 Record which SMACK label a future notification-sending app would have
 (`User::Pkg::<pkgid>`) and whether `http://tizen.org/privilege/notification`
@@ -205,6 +273,10 @@ again and verify the database row. It does not discover apps, remove files,
 uninstall packages, alter updates or change any app outside the list.
 
 ### C2. Questions the read-only inventory must answer first
+
+> **QN90B 1722 result (2026-12-19):** package DB path and schema confirmed;
+> `pkgcmd`/`cyad` are absent, so command flags and update behavior remain
+> untested. See the read-only probe result above.
 
 Use the exact target build and existing inventory/permission rules:
 
