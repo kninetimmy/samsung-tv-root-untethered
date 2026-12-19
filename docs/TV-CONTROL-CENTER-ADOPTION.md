@@ -1,7 +1,7 @@
 # TV Control Center adoption plan: verification checks and package-disable guard
 
 Status: planning and read-only verification design (2026-12-18); QN90B
-read-only probe results and route investigation added 2026-12-19. Derived from
+read-only probe results, route investigation and A1 result added 2026-12-19. Derived from
 the [external Tizen TV Control Center review](research-notes/TIZEN_TV_CONTROL_CENTER_REVIEW.md)
 and the snapshot in [docs/reference/tizen-tv-control-center](reference/tizen-tv-control-center/UPSTREAM.md).
 This document does not authorize any change on a TV. Commands here are
@@ -55,14 +55,14 @@ Blocked on this build from the current app/root-service path:
 
 Remaining follow-ups:
 
-- **F1 (investigated; route found):** QN90B 1722 has a kdbus system bus at
-  `/sys/fs/kdbus/0-system/bus`, and the visible `libdbus` and `libgio` use
-  kdbus as the default system bus transport. The missing `dbus-send`/`gdbus`
-  binaries and `/run/dbus` socket are app-container masks, not evidence that
-  D-Bus is absent. A1/B1 need an owner-approved in-process D-Bus probe command
-  in a future ProbeApp build; B1 is additionally blocked by the
-  data-provider notification privilege policy. See the route investigation
-  below.
+- **F1 (investigated; A1 live result recorded):** QN90B 1722 has a kdbus
+  system bus at `/sys/fs/kdbus/0-system/bus`, and the visible `libdbus` and
+  `libgio` use kdbus as the default system bus transport. The missing
+  `dbus-send`/`gdbus` binaries and `/run/dbus` socket are app-container
+  masks, not evidence that D-Bus is absent. ProbeApp 0.2.71 added a read-only
+  `dbusa1` command and the A1 check ran (see below); B1 is additionally blocked
+  by the data-provider notification privilege policy. See the route
+  investigation below.
 - **F2 (investigated; route found):** the package-manager client libraries
   (`libpkgmgr-client`, `libcapi-appfw-package-manager`) are present and speak
   to `org.tizen.pkgmgr` over the kdbus system bus; `pkgcmd`/`cyad` binaries
@@ -121,6 +121,32 @@ settings, package, policy or persistent changes were made.
   `/run/cynara/cynara-admin.socket`. Calling them is a persistent policy
   change (W) and needs its own approval.
 
+### A1 live result (2026-12-19, ProbeApp 0.2.71)
+
+The owner approved an update, and `ProbeApp-073-signed.tpk` (manifest 0.2.71,
+same package `org.tvroot1722.probe3`) was built and installed. It adds a
+read-only `dbusa1` command on both the app control port 45734 and the root
+service port 45736. The command calls
+`libdbus-1.so.3` through P/Invoke to connect to the system bus, introspect
+`/org/tizen/tv/avoc`, and call `CheckAutoMotionPlus`; it does not call
+`SetNewHome`.
+
+Installation stopped the running app; launching the updated app re-established the
+root service in the same boot (`boot_id` unchanged, `ROOTPONG uid=0 euid=0
+caps=0000003fffffffff`, `bootstatus state=success`, vconf keys unchanged).
+Results from both uid 5001 and uid 0 callers:
+
+- system bus connect: OK (`DBUS_CONNECT_OK`), via kdbus;
+- introspection: OK, 88,034-byte XML; `CheckAutoMotionPlus` (out `i ret`) and
+  `SetNewHome` (in `i value`, out `i ret`) are both present;
+- `CheckAutoMotionPlus`: returned `int32 0`.
+
+Per A1, `int32 0` means picture processing reports forced off; it could be the
+stale `new_home` flag, but known causes (PC input mode, Game Mode, high-frame-rate
+Input Signal Plus, mirroring, Multi View, photo mode) were not ruled out in the TV
+UI during this session. No A2 (`SetNewHome`) call, setting change or reboot was
+made. Evidence: `.memhub/evidence/tvcc-qn90b-a1-20261219/`.
+
 ### Package-manager route
 
 - The package-manager client libraries are visible under `/usr/lib`:
@@ -175,11 +201,11 @@ crashes. The flag is memory-only.
 
 ### A1. Read-only availability and interface check (R)
 
-> **QN90B 1722 result (2026-12-19):** blocked at the read-only probe because no
-> D-Bus CLI tool or Unix socket was visible. Follow-up route investigation
-> found the kdbus system bus and an in-process `libdbus` route; live A1 still
-> needs an owner-approved ProbeApp D-Bus command. See the route investigation
-> above.
+> **QN90B 1722 result (2026-12-19):** live A1 succeeded over the kdbus system
+> bus through ProbeApp 0.2.71's read-only `dbusa1` command. Introspection found
+> both `CheckAutoMotionPlus` and `SetNewHome`; `CheckAutoMotionPlus` returned
+> `int32 0`. Known causes of 0 were not ruled out in the UI and A2 was not run.
+> See the route investigation and A1 result above.
 
 ```sh
 dbus-send --system --print-reply \
