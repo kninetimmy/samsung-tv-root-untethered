@@ -1,7 +1,7 @@
 # TV Control Center adoption plan: verification checks and package-disable guard
 
 Status: planning and read-only verification design (2026-12-18); QN90B
-read-only probe results added 2026-12-19. Derived from
+read-only probe results, route investigation and A1 result added 2026-12-19. Derived from
 the [external Tizen TV Control Center review](research-notes/TIZEN_TV_CONTROL_CENTER_REVIEW.md)
 and the snapshot in [docs/reference/tizen-tv-control-center](reference/tizen-tv-control-center/UPSTREAM.md).
 This document does not authorize any change on a TV. Commands here are
@@ -55,17 +55,125 @@ Blocked on this build from the current app/root-service path:
 
 Remaining follow-ups:
 
-- **F1 (blocked investigation):** determine whether QN90B 1722 exposes a D-Bus
-  system bus and a usable command-execution path at all. Do not retry A1/B1
-  until an owner-approved route exists; otherwise mark A1/B1 not applicable for
-  this build.
-- **F2 (blocked investigation):** determine whether package-row disable can use
-  a supported package-manager interface on this build without `pkgcmd`/`cyad`,
-  or defer C2/C3. Do not edit the package database directly.
+- **F1 (investigated; A1 live result recorded):** QN90B 1722 has a kdbus
+  system bus at `/sys/fs/kdbus/0-system/bus`, and the visible `libdbus` and
+  `libgio` use kdbus as the default system bus transport. The missing
+  `dbus-send`/`gdbus` binaries and `/run/dbus` socket are app-container
+  masks, not evidence that D-Bus is absent. ProbeApp 0.2.71 added a read-only
+  `dbusa1` command and the A1 check ran (see below); B1 is additionally blocked
+  by the data-provider notification privilege policy. See the route
+  investigation below.
+- **F2 (investigated; route found):** the package-manager client libraries
+  (`libpkgmgr-client`, `libcapi-appfw-package-manager`) are present and speak
+  to `org.tizen.pkgmgr` over the kdbus system bus; `pkgcmd`/`cyad` binaries
+  are hidden by the same container masks. A single-app disable test remains a
+  separately approved W step; C2/C3 stay deferred until then. Do not edit the
+  package database directly.
 - **F3 (offline lead):** carry the other review leads in E into separate
   privacy/performance research tasks; no live change is authorized here.
 - **D is decided:** the owner kept `home_appid=org.tvroot1722.probe3` for
   ProbeApp root persistence on 2026-12-19.
+
+## QN90B 1722 route investigation (2026-12-19, tasks #122 and #123)
+
+Read-only follow-up on the same QN55QN90BAFXZA build
+`T-PTMAKUC-REL-202611061542` (Tizen 6.5.0, Linux 5.4.77). No D-Bus calls,
+settings, package, policy or persistent changes were made.
+
+### Command execution and D-Bus
+
+- The probe app runs inside the `appzone` container mount namespace.
+  `/proc/self/mountinfo` shows `/usr/bin`, `/usr/sbin`, `/usr/apps`,
+  `/run/systemd`, `/etc/systemd`, `/etc/smack`, `/boot`, `/mnt` and
+  `/zone` masked with empty or app-only dummy paths. The visible `/usr/bin`
+  contains only `dotnet-launcher`, so the absence of `sh`, `dbus-send`,
+  `gdbus`, `pkgcmd`, `cyad`, `systemctl` and `sqlite3` there is a
+  container view, not proof that the host root filesystem lacks them.
+- A D-Bus system bus is present through kdbus. `/sys/fs/kdbus` contains
+  `0-system/bus`, `0-securezone/bus` and `5001-user/bus`; the system
+  endpoint exists with world read/write permission bits. `/proc/net/unix`
+  has no D-Bus socket because the visible `libdbus` and `libgio` list a
+  kernel address first: `kernel:path=/sys/fs/kdbus/0-system/bus`,
+  followed by the missing Unix socket fallback. Both libraries contain kdbus
+  transport code.
+- There is no general shell route in the container. The app control port 45734
+  exposes `execfile` (fork and execve as uid 5001), but only
+  `/usr/bin/dotnet-launcher` is a visible executable, no shell exists, and
+  unsigned ELF execution stays blocked by UEP. The root service on port 45736
+  has no exec command.
+- The practical probe route is in-process code in a future signed ProbeApp
+  build: call `libdbus` (or `libgio` GDBus) through P/Invoke from a new
+  diagnostic command. That requires building and installing a new TPK, which
+  is a separate live change requiring approval.
+- Bus policy for the TV Control Center targets: no system bus policy file
+  names `org.tizen.tv.avoc`, while the system default config permits method
+  calls; A1 still needs a live introspection call. For B1,
+  `/etc/dbus-1/system.d/data-provider-master.conf` denies method calls to
+  `org.tizen.data_provider_service` by default and requires the Cynara
+  `http://tizen.org/privilege/notification` privilege for
+  `org.tizen.data_provider_noti_service`. The current app label lacks that
+  privilege, and the root policy allows only the `notification_ex_reporter`
+  path. B1/add_noti is therefore expected to be denied from the current app
+  and root-service labels without a separately approved policy/privilege
+  change.
+- If a future notification change needs `cyad`, its underlying pieces are
+  visible: `/usr/lib/libcynara-admin.so.0` and
+  `/run/cynara/cynara-admin.socket`. Calling them is a persistent policy
+  change (W) and needs its own approval.
+
+### A1 live result (2026-12-19, ProbeApp 0.2.71)
+
+The owner approved an update, and `ProbeApp-073-signed.tpk` (manifest 0.2.71,
+same package `org.tvroot1722.probe3`) was built and installed. It adds a
+read-only `dbusa1` command on both the app control port 45734 and the root
+service port 45736. The command calls
+`libdbus-1.so.3` through P/Invoke to connect to the system bus, introspect
+`/org/tizen/tv/avoc`, and call `CheckAutoMotionPlus`; it does not call
+`SetNewHome`.
+
+Installation stopped the running app; launching the updated app re-established the
+root service in the same boot (`boot_id` unchanged, `ROOTPONG uid=0 euid=0
+caps=0000003fffffffff`, `bootstatus state=success`, vconf keys unchanged).
+Results from both uid 5001 and uid 0 callers:
+
+- system bus connect: OK (`DBUS_CONNECT_OK`), via kdbus;
+- introspection: OK, 88,034-byte XML; `CheckAutoMotionPlus` (out `i ret`) and
+  `SetNewHome` (in `i value`, out `i ret`) are both present;
+- `CheckAutoMotionPlus`: returned `int32 0`.
+
+Per A1, `int32 0` means picture processing reports forced off; it could be the
+stale `new_home` flag, but known causes (PC input mode, Game Mode, high-frame-rate
+Input Signal Plus, mirroring, Multi View, photo mode) were not ruled out in the TV
+UI during this session. No A2 (`SetNewHome`) call, setting change or reboot was
+made. Evidence: `.memhub/evidence/tvcc-qn90b-a1-20261219/`.
+
+### Package-manager route
+
+- The package-manager client libraries are visible under `/usr/lib`:
+  `libpkgmgr-client.so.0.15.0`,
+  `libcapi-appfw-package-manager.so.0.10.2`, `libpkgmgr-info.so.0.21.20`,
+  `libpkgmgr-info-server.so.0.21.20`, `libpkgmgr_installer.so.0.15.0` and
+  `libpkgmgr_parser.so.0.21.20`.
+- `libpkgmgr-client` calls GDBus on the system bus with service
+  `org.tizen.pkgmgr`, object path `/org/tizen/pkgmgr` and interface
+  `org.tizen.pkgmgr`. It exports `pkgmgr_client_deactivate`,
+  `pkgmgr_client_deactivate_packages` and
+  `pkgmgr_client_deactivate_app`; its method strings include
+  `disable_app`, `disable_pkgs`, `enable_app` and `enable_pkgs`.
+- `/etc/dbus-1/system.d/org.tizen.pkgmgr.conf` allows user `root` to send
+  to `org.tizen.pkgmgr` on interface `org.tizen.pkgmgr`; default callers
+  need `http://tizen.org/privilege/packagemanager.admin`. The GDBus system
+  bus in `libgio` uses the same kdbus endpoint described above.
+- Read-only package information also has a direct path:
+  `libpkgmgr-info.so` uses the Unix socket `/run/pkgmgr-info-server`
+  (present, mode 0666), and `/run/pkgmgr/agent/5001` exists for installer
+  signals.
+- Supported next step: add an owner-approved in-process call through
+  `libpkgmgr-client` (or direct GDBus) to the ProbeApp root-service thread,
+  without `pkgcmd`/`cyad` binaries and without editing the package database.
+  The exact disable method signature, root-service authorization and
+  server-side privilege check remain unverified; they require a separately
+  approved single-app supervised test (W) before C2/C3 can proceed.
 
 ## Stage labels and evidence
 
@@ -93,9 +201,11 @@ crashes. The flag is memory-only.
 
 ### A1. Read-only availability and interface check (R)
 
-> **QN90B 1722 result (2026-12-19):** blocked; no D-Bus tools or system bus
-> socket are visible from the current app/root-service path. See the read-only
-> probe result above.
+> **QN90B 1722 result (2026-12-19):** live A1 succeeded over the kdbus system
+> bus through ProbeApp 0.2.71's read-only `dbusa1` command. Introspection found
+> both `CheckAutoMotionPlus` and `SetNewHome`; `CheckAutoMotionPlus` returned
+> `int32 0`. Known causes of 0 were not ruled out in the UI and A2 was not run.
+> See the route investigation and A1 result above.
 
 ```sh
 dbus-send --system --print-reply \
@@ -169,6 +279,10 @@ service, method, viewer app and policy must be confirmed on our builds.
 
 > **QN90B 1722 result (2026-12-19):** blocked for the same reason. The service
 > file exists on disk, but ownership and introspection were not tested.
+> Follow-up route investigation confirmed the kdbus bus, but the data-provider
+> bus policy requires the notification privilege, which the app label lacks;
+> live B1 remains blocked without a separately approved privilege/policy
+> change.
 
 ```sh
 dbus-send --system --print-reply --dest=org.freedesktop.DBus \
@@ -275,8 +389,10 @@ uninstall packages, alter updates or change any app outside the list.
 ### C2. Questions the read-only inventory must answer first
 
 > **QN90B 1722 result (2026-12-19):** package DB path and schema confirmed;
-> `pkgcmd`/`cyad` are absent, so command flags and update behavior remain
-> untested. See the read-only probe result above.
+> `pkgcmd`/`cyad` binaries are masked in the app container, but the
+> package-manager client libraries and `org.tizen.pkgmgr` D-Bus path are
+> present. Command flags and update behavior remain untested and need a
+> separately approved supervised test. See the route investigation above.
 
 Use the exact target build and existing inventory/permission rules:
 
